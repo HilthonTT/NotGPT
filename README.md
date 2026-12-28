@@ -2,13 +2,7 @@
 
 A tiny Claude-style assistant built **from scratch in Go**. It has its own transformer, tokenizer, training loop and data pipeline, a backend where users keep conversations, and a terminal client with tool calls, agent skills and MCP support.
 
-```
- █   █  ███  █████  ████ ████  █████
- ██  █ █   █   █   █     █   █   █
- █ █ █ █   █   █   █  ██ ████    █
- █  ██ █   █   █   █   █ █       █
- █   █  ███    █    ████ █       █
-```
+![NotGPT](docs/assets/logo.png)
 
 | Part       | What it is                                                                                                                                                                    | Dependencies                         |
 | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="NotGPT icon">
+  <title>NotGPT</title>
+  <!-- Block-font N fading from muted ("not") to bright ("gpt") across a Go-blue diagonal, with an underscore cursor. -->
+  <rect width="128" height="128" rx="24" fill="#0B0F14"/>
+  <g shape-rendering="crispEdges">
+    <rect x="19" y="34" width="12" height="60" fill="#718592"/>
+    <rect x="31" y="46" width="12" height="12" fill="#00ADD8"/>
+    <rect x="43" y="58" width="12" height="12" fill="#00ADD8"/>
+    <rect x="55" y="70" width="12" height="12" fill="#00ADD8"/>
+    <rect x="67" y="34" width="12" height="60" fill="#F2F6F8"/>
+    <rect x="85" y="88" width="24" height="6" fill="#00ADD8"/>
+  </g>
+</svg>
