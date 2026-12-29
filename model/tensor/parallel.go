@@ -6,6 +6,7 @@ import (
 	"sync/atomic"
 )
 
+// workers is the most goroutines a parallel loop may use.
 var workers atomic.Int64
 
 func init() { workers.Store(int64(runtime.GOMAXPROCS(0))) }
@@ -27,53 +28,49 @@ func For(n, grain int, fn func(lo, hi int)) {
 	if n <= 0 {
 		return
 	}
-
-	if grain < 1 {
-		grain = 1
-	}
-
-	w := Workers()
-	if maxW := (n + grain - 1) / grain; w > maxW {
-		w = maxW
-	}
-
-	if w <= 1 {
+	grain = max(grain, 1)
+	// Use no more chunks than fit grain items each, so small loops stay on one goroutine.
+	numChunks := min(Workers(), n/grain)
+	if numChunks <= 1 {
 		fn(0, n)
 		return
 	}
-
-	chunk := (n + w - 1) / w
+	// Chunk i covers [i*n/numChunks, (i+1)*n/numChunks): the sizes differ by at most one and
+	// none is smaller than grain.
 	var wg sync.WaitGroup
-	for lo := 0; lo < n; lo += chunk {
-		hi := min(lo+chunk, n)
-		wg.Add(1)
+	wg.Add(numChunks - 1)
+	for i := range numChunks - 1 {
 		go func(lo, hi int) {
 			defer wg.Done()
 			fn(lo, hi)
-		}(lo, hi)
+		}(i*n/numChunks, (i+1)*n/numChunks)
 	}
-
+	// The calling goroutine takes the last chunk instead of sitting idle.
+	fn((numChunks-1)*n/numChunks, n)
 	wg.Wait()
 }
 
-// SumSquares returns the sum of x[i]^2, computed in parallel with float64 partial sums.
-func SumSquares(x []float32) float64 {
-	w := Workers()
-	parts := make([]float64, w+1) // one slot per chunk
-	var idx atomic.Int64
+// sumBlock is the number of elements each partial sum of SumSquares covers.
+const sumBlock = 1 << 14
 
-	For(len(x), 1<<14, func(lo, hi int) {
-		var s float64 // private to this goroutine
-		for _, v := range x[lo:hi] {
-			s += float64(v) * float64(v)
+// SumSquares returns the sum of x[i]^2, computed in parallel with float64 partial sums. The
+// partial sums cover fixed blocks and are added in block order, so the result is the same for
+// any worker count.
+func SumSquares(x []float32) float64 {
+	numBlocks := (len(x) + sumBlock - 1) / sumBlock
+	partials := make([]float64, numBlocks)
+	For(numBlocks, 1, func(lo, hi int) {
+		for blk := lo; blk < hi; blk++ {
+			var sum float64
+			for _, v := range x[blk*sumBlock : min((blk+1)*sumBlock, len(x))] {
+				sum += float64(v) * float64(v)
+			}
+			partials[blk] = sum
 		}
-		parts[idx.Add(1)-1] = s // each chunk writes its own slot
 	})
 	var total float64
-
-	for _, p := range parts {
-		total += p
+	for _, sum := range partials {
+		total += sum
 	}
-
 	return total
 }
