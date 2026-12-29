@@ -74,3 +74,19 @@ func SumSquares(x []float32) float64 {
 	}
 	return total
 }
+
+// Zero sets every element of x to 0.
+func Zero(x []float32) {
+	For(len(x), 1<<16, func(lo, hi int) {
+		clear(x[lo:hi])
+	})
+}
+
+// Scale multiplies every element of x by s.
+func Scale(x []float32, s float32) {
+	For(len(x), 1<<16, func(lo, hi int) {
+		for i := lo; i < hi; i++ {
+			x[i] *= s
+		}
+	})
+}
