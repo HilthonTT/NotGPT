@@ -43,50 +43,56 @@ func layerNormForward(output, mean, invStd, input, gain, bias []float32, numRows
 	})
 }
 
-// layerNormBackward backpropagates through layerNormForward. Gradients are added to dinp, dw
-// and db rather than overwriting them, so the caller must zero them between steps.
+// layerNormBackward backpropagates through layerNormForward. Gradients are added to dInput,
+// dGain and dBias rather than overwriting them, so the caller must zero them between steps.
 //
 // Shapes:
-//   - dout, dinp: (N, C), the loss gradients with respect to the output and input
-//   - dw, db: (C), the gradients of the gain and bias
-//   - inp, w: the input and gain that were passed to the forward pass
-//   - mean, rstd: (N), the per-row statistics saved by the forward pass (required here)
-func layerNormBackward(dinp, dw, db, dout, inp, w, mean, rstd []float32, N, C int) {
-	tensor.For(N, 32, func(lo, hi int) {
+//   - dOutput, dInput: (numRows, channels), the loss gradients with respect to the output and
+//     input
+//   - dGain, dBias: (channels), the gradients of the gain and bias
+//   - input, gain: the input and gain that were passed to the forward pass
+//   - mean, invStd: (numRows), the per-row statistics saved by the forward pass (required here)
+func layerNormBackward(dInput, dGain, dBias, dOutput, input, gain, mean, invStd []float32, numRows, channels int) {
+	tensor.For(numRows, 32, func(lo, hi int) {
 		for i := lo; i < hi; i++ {
-			x, d, di := inp[i*C:(i+1)*C], dout[i*C:(i+1)*C], dinp[i*C:(i+1)*C]
-			m, s := mean[i], rstd[i]
+			x := input[i*channels : (i+1)*channels]
+			dy := dOutput[i*channels : (i+1)*channels]
+			dx := dInput[i*channels : (i+1)*channels]
+			m, s := mean[i], invStd[i]
 			// The mean and standard deviation depend on every element of the row, so each input's
-			// gradient needs two row-wide averages: mean(dnorm) and mean(dnorm * norm).
-			var dnormMean, dnormNormMean float32
-			for j := range x {
-				norm := (x[j] - m) * s
-				dnorm := w[j] * d[j]
-				dnormMean += dnorm
-				dnormNormMean += dnorm * norm
+			// gradient needs two row-wide averages: mean(dNorm) and mean(dNorm * norm), where
+			// norm is the normalized input and dNorm its gradient.
+			var dNormMean, dNormNormMean float32
+			for j, xj := range x {
+				norm := (xj - m) * s
+				dNorm := gain[j] * dy[j]
+				dNormMean += dNorm
+				dNormNormMean += dNorm * norm
 			}
-			dnormMean /= float32(C)
-			dnormNormMean /= float32(C)
-			for j := range x {
-				norm := (x[j] - m) * s
-				dnorm := w[j] * d[j]
-				// dnormMean is the contribution through the mean, norm*dnormNormMean the one
+			dNormMean /= float32(channels)
+			dNormNormMean /= float32(channels)
+			for j, xj := range x {
+				norm := (xj - m) * s
+				dNorm := gain[j] * dy[j]
+				// dNormMean is the contribution through the mean, norm*dNormNormMean the one
 				// through the standard deviation.
-				di[j] += (dnorm - dnormMean - norm*dnormNormMean) * s
+				dx[j] += (dNorm - dNormMean - norm*dNormNormMean) * s
 			}
 		}
 	})
-	// Parameter gradients: split by channel blocks so no two goroutines write the same element.
-	const blk = 32
-	tensor.For((C+blk-1)/blk, 1, func(lo, hi int) {
-		for cb := lo; cb < hi; cb++ {
-			c0, c1 := cb*blk, min(cb*blk+blk, C)
-			for i := range N {
-				m, s := mean[i], rstd[i]
-				x, d := inp[i*C:], dout[i*C:]
+	// Parameter gradients sum over every row. Splitting the work by channel blocks instead of
+	// rows means no two goroutines write the same element.
+	const blockSize = 32
+	numBlocks := (channels + blockSize - 1) / blockSize
+	tensor.For(numBlocks, 1, func(lo, hi int) {
+		for blk := lo; blk < hi; blk++ {
+			c0, c1 := blk*blockSize, min((blk+1)*blockSize, channels)
+			for i := range numRows {
+				m, s := mean[i], invStd[i]
+				x, dy := input[i*channels:], dOutput[i*channels:]
 				for j := c0; j < c1; j++ {
-					db[j] += d[j]
-					dw[j] += (x[j] - m) * s * d[j]
+					dBias[j] += dy[j]
+					dGain[j] += (x[j] - m) * s * dy[j]
 				}
 			}
 		}
