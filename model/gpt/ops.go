@@ -2,9 +2,26 @@ package gpt
 
 import (
 	"math"
+	"slices"
 
 	"notgpt/model/tensor"
 )
+
+// softmaxInPlace replaces scores, which must not be empty, with their softmax.
+func softmaxInPlace(scores []float32) {
+	// Subtracting the max score keeps exp from overflowing.
+	maxScore := slices.Max(scores)
+	var sum float32
+	for i, score := range scores {
+		e := float32(math.Exp(float64(score - maxScore)))
+		scores[i] = e
+		sum += e
+	}
+	invSum := 1 / sum
+	for i := range scores {
+		scores[i] *= invSum
+	}
+}
 
 // softmaxCrossEntropy turns each row of logits into probabilities and computes its
 // cross-entropy loss against the target token:

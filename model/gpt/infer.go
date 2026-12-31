@@ -2,7 +2,6 @@ package gpt
 
 import (
 	"errors"
-	"fmt"
 	"math"
 	"slices"
 
@@ -135,12 +134,7 @@ func (s *Session) checkTokens(tokens []int32, room int) error {
 	if len(tokens) > room {
 		return ErrContextFull
 	}
-	for _, token := range tokens {
-		if token < 0 || int(token) >= s.model.Config.VocabSize {
-			return fmt.Errorf("token id %d out of range", token)
-		}
-	}
-	return nil
+	return s.model.Config.checkTokens(tokens)
 }
 
 // step runs one token through every layer and appends it to the cache, leaving the last layer's
@@ -218,22 +212,6 @@ func (s *Session) computeLogits() {
 	layerNormForward(s.normed, nil, nil, s.hidden, p.LNFGain, p.LNFBias, 1, len(s.hidden))
 	// The output projection reuses the token embeddings (tied weights), with no bias.
 	matvec(s.logits, p.TokenEmb, nil, s.normed)
-}
-
-// softmaxInPlace replaces scores, which must not be empty, with their softmax.
-func softmaxInPlace(scores []float32) {
-	// Subtracting the max score keeps exp from overflowing.
-	maxScore := slices.Max(scores)
-	var sum float32
-	for i, score := range scores {
-		e := float32(math.Exp(float64(score - maxScore)))
-		scores[i] = e
-		sum += e
-	}
-	invSum := 1 / sum
-	for i := range scores {
-		scores[i] *= invSum
-	}
 }
 
 // matvec computes output = weight · input + bias for a single row. matmulForward gives the same

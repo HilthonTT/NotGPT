@@ -35,23 +35,10 @@ func attentionForward(output, attnWeights, qkv []float32, batchSize, seqLen, cha
 				row := attnWeights[(bh*seqLen+t)*seqLen:][:seqLen]
 				// Score the query against the keys up to t. Later positions are skipped, which
 				// is what makes the attention causal.
-				maxScore := float32(math.Inf(-1))
 				for t2 := 0; t2 <= t; t2++ {
-					score := tensor.Dot(q, lay.key(t2)) * scale
-					row[t2] = score
-					maxScore = max(maxScore, score)
+					row[t2] = tensor.Dot(q, lay.key(t2)) * scale
 				}
-				// Softmax. Subtracting the max score keeps exp from overflowing.
-				var sum float32
-				for t2 := 0; t2 <= t; t2++ {
-					e := float32(math.Exp(float64(row[t2] - maxScore)))
-					row[t2] = e
-					sum += e
-				}
-				invSum := 1 / sum
-				for t2 := 0; t2 <= t; t2++ {
-					row[t2] *= invSum
-				}
+				softmaxInPlace(row[:t+1])
 				// Future positions get zero weight.
 				clear(row[t+1:])
 				// Sum the values, weighted by attention, into this head's slice of output.

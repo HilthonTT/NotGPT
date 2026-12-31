@@ -42,6 +42,16 @@ func (c Config) Validate() error {
 	return nil
 }
 
+// checkTokens reports whether every token ID is in the vocabulary.
+func (c Config) checkTokens(tokens []int32) error {
+	for _, token := range tokens {
+		if token < 0 || int(token) >= c.VocabSize {
+			return fmt.Errorf("token id %d out of range", token)
+		}
+	}
+	return nil
+}
+
 // NumParams is the total parameter count.
 func (c Config) NumParams() int {
 	total := 0

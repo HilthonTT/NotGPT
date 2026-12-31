@@ -80,10 +80,8 @@ func (m *Model) checkBatch(inputs, targets []int32, batchSize, seqLen int) error
 	case targets != nil && len(targets) != len(inputs):
 		return errors.New("targets must have the same length as inputs")
 	}
-	for _, tok := range inputs {
-		if tok < 0 || int(tok) >= c.VocabSize {
-			return fmt.Errorf("token id %d out of range", tok)
-		}
+	if err := c.checkTokens(inputs); err != nil {
+		return err
 	}
 	for _, tok := range targets {
 		if int(tok) >= c.VocabSize {
