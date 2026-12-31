@@ -3,8 +3,10 @@ package data
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"iter"
 	"os"
 	"path/filepath"
@@ -70,6 +72,11 @@ func BuildSFT(ws Workspace, tok *tokenizer.Tokenizer, maxLen int, logf func(stri
 		return meta, fmt.Errorf("no conversations in %s (run: notgpt-train data synth)", ws.Raw("sft"))
 	}
 	prefix := filepath.Join(ws.Shards("sft"), "sft")
+	// The writers replace the old shards, so the old metadata must go first: if this build
+	// fails, ListShards must not describe the half-written files with the previous counts.
+	if err := os.Remove(prefix + ".json"); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return meta, err
+	}
 	train, err := newShardWriter(prefix+".train", true)
 	if err != nil {
 		return meta, err

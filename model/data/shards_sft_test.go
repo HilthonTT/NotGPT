@@ -60,6 +60,17 @@ func TestBuildSFT(t *testing.T) {
 	if _, err := BuildSFT(Workspace{Root: t.TempDir()}, tok, 10, nil); err == nil {
 		t.Error("BuildSFT accepted a workspace without conversations")
 	}
+
+	// A failed rebuild replaces the shards, so the old metadata must not stay behind.
+	if err := os.WriteFile(filepath.Join(ws.Raw("sft"), "a.jsonl"), []byte(short+"{"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := BuildSFT(ws, tok, 10, nil); err == nil {
+		t.Fatal("BuildSFT accepted broken JSON")
+	}
+	if listed, err := ListShards(ws, "sft"); err != nil || len(listed) != 0 {
+		t.Errorf("after a failed build, ListShards = %+v, %v", listed, err)
+	}
 }
 
 // TestSampleSFT checks which text is sampled and where it stops.
