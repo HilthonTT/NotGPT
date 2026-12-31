@@ -76,6 +76,16 @@ func TestRawRoundTrip(t *testing.T) {
 	}
 }
 
+// TestRawWriterNestedSeparator checks that removing a separator cannot leave another one that
+// splits the document when it is read back.
+func TestRawWriterNestedSeparator(t *testing.T) {
+	dir := t.TempDir()
+	writeDocs(t, dir, "a\n<|endof<|endoftext|>text|>\nb")
+	if got, want := readDocs(t, dir, 10), []string{"a\n\nb"}; !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
 // TestRawWriterKeepsParts checks that a gap in the numbering does not make a writer overwrite an
 // existing part.
 func TestRawWriterKeepsParts(t *testing.T) {

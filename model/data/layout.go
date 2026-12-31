@@ -80,7 +80,12 @@ func NewRawWriter(dir string) (*RawWriter, error) {
 
 // Write adds one document, without surrounding whitespace or separators. Empty ones are skipped.
 func (r *RawWriter) Write(doc string) error {
-	doc = strings.TrimSpace(strings.ReplaceAll(doc, chatfmt.EndOfText, ""))
+	// Removing one separator can join the text around it into another, as in
+	// "<|endof<|endoftext|>text|>", so repeat until none is left.
+	for strings.Contains(doc, chatfmt.EndOfText) {
+		doc = strings.ReplaceAll(doc, chatfmt.EndOfText, "")
+	}
+	doc = strings.TrimSpace(doc)
 	if doc == "" {
 		return nil
 	}
