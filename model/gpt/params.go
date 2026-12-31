@@ -99,30 +99,27 @@ type layerParams struct {
 	fcProjWeight, fcProjBias     []float32
 }
 
-// layer returns layer l's slices; channels is the model's channel count.
-func (p *Params) layer(l, channels int) layerParams {
-	C := channels
+// layer returns the slices of layer l out of numLayers.
+func (p *Params) layer(l, numLayers int) layerParams {
 	return layerParams{
-		ln1Gain:        layerSlice(p.LN1Gain, l, C),
-		ln1Bias:        layerSlice(p.LN1Bias, l, C),
-		qkvWeight:      layerSlice(p.QKVWeight, l, 3*C*C),
-		qkvBias:        layerSlice(p.QKVBias, l, 3*C),
-		attnProjWeight: layerSlice(p.AttnProjWeight, l, C*C),
-		attnProjBias:   layerSlice(p.AttnProjBias, l, C),
-		ln2Gain:        layerSlice(p.LN2Gain, l, C),
-		ln2Bias:        layerSlice(p.LN2Bias, l, C),
-		fcWeight:       layerSlice(p.FCWeight, l, 4*C*C),
-		fcBias:         layerSlice(p.FCBias, l, 4*C),
-		fcProjWeight:   layerSlice(p.FCProjWeight, l, 4*C*C),
-		fcProjBias:     layerSlice(p.FCProjBias, l, C),
+		ln1Gain:        layerSlice(p.LN1Gain, l, numLayers),
+		ln1Bias:        layerSlice(p.LN1Bias, l, numLayers),
+		qkvWeight:      layerSlice(p.QKVWeight, l, numLayers),
+		qkvBias:        layerSlice(p.QKVBias, l, numLayers),
+		attnProjWeight: layerSlice(p.AttnProjWeight, l, numLayers),
+		attnProjBias:   layerSlice(p.AttnProjBias, l, numLayers),
+		ln2Gain:        layerSlice(p.LN2Gain, l, numLayers),
+		ln2Bias:        layerSlice(p.LN2Bias, l, numLayers),
+		fcWeight:       layerSlice(p.FCWeight, l, numLayers),
+		fcBias:         layerSlice(p.FCBias, l, numLayers),
+		fcProjWeight:   layerSlice(p.FCProjWeight, l, numLayers),
+		fcProjBias:     layerSlice(p.FCProjBias, l, numLayers),
 	}
 }
 
-// layerSlice returns the l-th block of size elements of s, or nil when s is nil (a buffer that
-// is not allocated).
-func layerSlice(s []float32, l, size int) []float32 {
-	if s == nil {
-		return nil
-	}
+// layerSlice returns layer l's part of s, which holds numLayers equally sized layers back to back.
+// It returns nil when s is nil (a buffer that is not allocated).
+func layerSlice(s []float32, l, numLayers int) []float32 {
+	size := len(s) / numLayers
 	return s[l*size : (l+1)*size]
 }

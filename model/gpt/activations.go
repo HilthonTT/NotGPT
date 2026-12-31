@@ -8,7 +8,7 @@ package gpt
 // Shapes below use B = batch size, T = sequence length, C = channels, L = layers, NH = heads,
 // V = vocabulary size.
 type activations struct {
-	channels, numHeads, seqLen, numRows int // numRows = B*T
+	numLayers int
 
 	embedded                []float32 // (B, T, C), the token plus position embeddings
 	ln1, ln1Mean, ln1InvStd []float32 // (L, B, T, C), (L, B, T), (L, B, T)
@@ -34,7 +34,7 @@ func newActivations(c Config, batchSize, seqLen int, forGrads bool) *activations
 	N := batchSize * seqLen
 	alloc := func(n int) []float32 { return make([]float32, n) }
 	a := &activations{
-		channels: C, numHeads: NH, seqLen: seqLen, numRows: N,
+		numLayers:    L,
 		embedded:     alloc(N * C),
 		ln1:          alloc(L * N * C),
 		qkv:          alloc(L * N * 3 * C),
@@ -82,27 +82,26 @@ type layerActivations struct {
 
 // layer returns layer l's slices. Buffers that are not allocated come back nil.
 func (a *activations) layer(l int) layerActivations {
-	N, C := a.numRows, a.channels
 	input := a.embedded
 	if l > 0 {
-		input = layerSlice(a.layerOut, l-1, N*C)
+		input = layerSlice(a.layerOut, l-1, a.numLayers)
 	}
 	return layerActivations{
 		input:        input,
-		ln1:          layerSlice(a.ln1, l, N*C),
-		ln1Mean:      layerSlice(a.ln1Mean, l, N),
-		ln1InvStd:    layerSlice(a.ln1InvStd, l, N),
-		qkv:          layerSlice(a.qkv, l, N*3*C),
-		attnOut:      layerSlice(a.attnOut, l, N*C),
-		attnWeights:  layerSlice(a.attnWeights, l, N*a.numHeads*a.seqLen),
-		attnProj:     layerSlice(a.attnProj, l, N*C),
-		attnResidual: layerSlice(a.attnResidual, l, N*C),
-		ln2:          layerSlice(a.ln2, l, N*C),
-		ln2Mean:      layerSlice(a.ln2Mean, l, N),
-		ln2InvStd:    layerSlice(a.ln2InvStd, l, N),
-		fc:           layerSlice(a.fc, l, N*4*C),
-		fcGelu:       layerSlice(a.fcGelu, l, N*4*C),
-		fcProj:       layerSlice(a.fcProj, l, N*C),
-		output:       layerSlice(a.layerOut, l, N*C),
+		ln1:          layerSlice(a.ln1, l, a.numLayers),
+		ln1Mean:      layerSlice(a.ln1Mean, l, a.numLayers),
+		ln1InvStd:    layerSlice(a.ln1InvStd, l, a.numLayers),
+		qkv:          layerSlice(a.qkv, l, a.numLayers),
+		attnOut:      layerSlice(a.attnOut, l, a.numLayers),
+		attnWeights:  layerSlice(a.attnWeights, l, a.numLayers),
+		attnProj:     layerSlice(a.attnProj, l, a.numLayers),
+		attnResidual: layerSlice(a.attnResidual, l, a.numLayers),
+		ln2:          layerSlice(a.ln2, l, a.numLayers),
+		ln2Mean:      layerSlice(a.ln2Mean, l, a.numLayers),
+		ln2InvStd:    layerSlice(a.ln2InvStd, l, a.numLayers),
+		fc:           layerSlice(a.fc, l, a.numLayers),
+		fcGelu:       layerSlice(a.fcGelu, l, a.numLayers),
+		fcProj:       layerSlice(a.fcProj, l, a.numLayers),
+		output:       layerSlice(a.layerOut, l, a.numLayers),
 	}
 }

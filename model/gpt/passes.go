@@ -33,7 +33,7 @@ func (m *Model) Forward(inputs, targets []int32, batchSize, seqLen int) (float32
 
 	embeddingForward(a.embedded, m.inputs, p.TokenEmb, p.PosEmb, batchSize, seqLen, C)
 	for l := range c.NumLayers {
-		w, x := p.layer(l, C), a.layer(l)
+		w, x := p.layer(l, c.NumLayers), a.layer(l)
 		// Attention block.
 		layerNormForward(x.ln1, x.ln1Mean, x.ln1InvStd, x.input, w.ln1Gain, w.ln1Bias, N, C)
 		matmulForward(x.qkv, x.ln1, w.qkvWeight, w.qkvBias, N, C, 3*C)
@@ -88,11 +88,11 @@ func (m *Model) Backward(lossScale float32) error {
 	dLoss := lossScale / float32(m.numTargets) // the gradient of each row's loss
 	softmaxCrossEntropyBackward(da.logits, a.probs, m.targets, dLoss, N, V)
 	matmulBackward(da.lnf, g.TokenEmb, nil, da.logits, a.lnf, p.TokenEmb, N, C, V)
-	last := c.NumLayers - 1
-	layerNormBackward(da.layer(last).output, g.LNFGain, g.LNFBias, da.lnf, a.layer(last).output, p.LNFGain, a.lnfMean, a.lnfInvStd, N, C)
+	lastLayer := c.NumLayers - 1
+	layerNormBackward(da.layer(lastLayer).output, g.LNFGain, g.LNFBias, da.lnf, a.layer(lastLayer).output, p.LNFGain, a.lnfMean, a.lnfInvStd, N, C)
 
-	for l := c.NumLayers - 1; l >= 0; l-- {
-		w, dw := p.layer(l, C), g.layer(l, C)
+	for l := lastLayer; l >= 0; l-- {
+		w, dw := p.layer(l, c.NumLayers), g.layer(l, c.NumLayers)
 		x, dx := a.layer(l), da.layer(l)
 		// MLP block.
 		residualBackward(dx.attnResidual, dx.fcProj, dx.output)

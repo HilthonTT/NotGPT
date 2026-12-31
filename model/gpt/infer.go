@@ -154,7 +154,7 @@ func (s *Session) step(token int32) {
 
 	embeddingForward(s.hidden, []int32{token}, p.TokenEmb, p.PosEmb[pos*C:], 1, 1, C)
 	for l := range s.layers {
-		w := p.layer(l, C)
+		w := p.layer(l, len(s.layers))
 		s.attentionBlock(w, s.layers[l], pos)
 		s.mlpBlock(w)
 	}
