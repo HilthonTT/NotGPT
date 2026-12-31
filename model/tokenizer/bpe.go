@@ -5,18 +5,13 @@
 package tokenizer
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
-	"os"
 	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
-	"unicode/utf8"
 )
 
 // numByteTokens is the number of single-byte tokens, which come first.
@@ -28,9 +23,6 @@ const (
 	maxCachedChunkLen = 64 // bytes
 	maxCacheEntries   = 2_000_000
 )
-
-// replacement stands in for bytes that are not valid UTF-8 when decoding.
-const replacement = string(utf8.RuneError)
 
 // Tokenizer encodes text to token IDs and back. It is safe for concurrent use.
 type Tokenizer struct {
@@ -247,114 +239,4 @@ func replacePair(ids []int32, pair [2]int32, merged int32) []int32 {
 		}
 	}
 	return out
-}
-
-// Decode turns token IDs back into text. Unknown IDs are skipped, and bytes that are not valid
-// UTF-8 (such as a multi-byte character cut off at the end) become U+FFFD.
-func (t *Tokenizer) Decode(ids []int32) string {
-	var text []byte
-	for _, id := range ids {
-		text = append(text, t.TokenBytes(id)...)
-	}
-	return strings.ToValidUTF8(string(text), replacement)
-}
-
-// StreamDecoder turns token IDs into text one at a time, for streaming generated text. A
-// character can span several tokens, so the bytes of an incomplete character are held back
-// until the rest arrives.
-type StreamDecoder struct {
-	tok     *Tokenizer
-	pending []byte // the bytes of an incomplete character
-}
-
-// NewStreamDecoder returns a stream decoder for t.
-func (t *Tokenizer) NewStreamDecoder() *StreamDecoder { return &StreamDecoder{tok: t} }
-
-// Push adds a token and returns the text that is now complete, which may be empty.
-func (d *StreamDecoder) Push(id int32) string {
-	d.pending = append(d.pending, d.tok.TokenBytes(id)...)
-	// Stop before a character that is not complete yet. An invalid byte counts as complete:
-	// FullRune reports it as a one-byte character, which becomes U+FFFD.
-	complete := 0
-	for complete < len(d.pending) && utf8.FullRune(d.pending[complete:]) {
-		_, size := utf8.DecodeRune(d.pending[complete:])
-		complete += size
-	}
-	text := strings.ToValidUTF8(string(d.pending[:complete]), replacement)
-	// Move the held-back bytes to the front, so the buffer does not keep growing.
-	d.pending = d.pending[:copy(d.pending, d.pending[complete:])]
-	return text
-}
-
-// Flush returns the bytes still held back, with any incomplete character as U+FFFD, and
-// leaves the decoder empty. Call it when the stream ends.
-func (d *StreamDecoder) Flush() string {
-	text := strings.ToValidUTF8(string(d.pending), replacement)
-	d.Reset()
-	return text
-}
-
-// Reset drops the held-back bytes, so the decoder can start a new stream.
-func (d *StreamDecoder) Reset() { d.pending = d.pending[:0] }
-
-// Hash identifies the tokenizer by its merges and special tokens. Token shards record it, so
-// data encoded with a different vocabulary is caught.
-func (t *Tokenizer) Hash() string {
-	data, err := t.MarshalJSON()
-	if err != nil {
-		panic(err) // the fields are slices of ints and strings, which always marshal
-	}
-	sum := sha256.Sum256(data)
-	return hex.EncodeToString(sum[:8])
-}
-
-// tokenizerJSON is the file format: everything else is rebuilt from these.
-type tokenizerJSON struct {
-	Merges  [][2]int32 `json:"merges"`
-	Special []string   `json:"special"`
-}
-
-// MarshalJSON encodes the merges and special tokens.
-func (t *Tokenizer) MarshalJSON() ([]byte, error) {
-	return json.Marshal(tokenizerJSON{t.merges, t.special})
-}
-
-// FromJSON decodes a tokenizer written by MarshalJSON.
-func FromJSON(data []byte) (*Tokenizer, error) {
-	var raw tokenizerJSON
-	if err := json.Unmarshal(data, &raw); err != nil {
-		return nil, err
-	}
-	return New(raw.Merges, raw.Special)
-}
-
-// Load reads a tokenizer file written by Save.
-func Load(path string) (*Tokenizer, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
-	t, err := FromJSON(data)
-	if err != nil {
-		return nil, fmt.Errorf("tokenizer %s: %w", path, err)
-	}
-	return t, nil
-}
-
-// Save writes the tokenizer as JSON. It writes a temporary file first and renames it, so a crash
-// never leaves a half-written file at path.
-func (t *Tokenizer) Save(path string) error {
-	data, err := t.MarshalJSON()
-	if err != nil {
-		return err
-	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
-		return err
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		os.Remove(tmp)
-		return err
-	}
-	return nil
 }
