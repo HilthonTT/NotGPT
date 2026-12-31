@@ -1,0 +1,106 @@
+package data
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+)
+
+// writeDocs appends docs to dir with a new RawWriter.
+func writeDocs(t *testing.T, dir string, docs ...string) {
+	t.Helper()
+	w, err := NewRawWriter(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, doc := range docs {
+		if err := w.Write(doc); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// readDocs returns the documents under dir, stopping after limit of them.
+func readDocs(t *testing.T, dir string, limit int) []string {
+	t.Helper()
+	var docs []string
+	err := ReadDocs(dir, func(doc string) bool {
+		docs = append(docs, doc)
+		return len(docs) < limit
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return docs
+}
+
+// TestRawRoundTrip checks that documents come back cleaned and in order, across several writers
+// and parts.
+func TestRawRoundTrip(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "src")
+	w, err := NewRawWriter(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, doc := range []string{" one\nline two\n", "  ", "t<|endoftext|>wo"} {
+		if err := w.Write(doc); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if w.Docs != 2 || w.Bytes != int64(len("one\nline two")+len("two")) {
+		t.Errorf("Docs = %d, Bytes = %d", w.Docs, w.Bytes)
+	}
+	w.size = partSize + 1 // as if the part were full
+	if err := w.Write("three"); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	writeDocs(t, dir, "four")
+
+	if got, want := readDocs(t, dir, 10), []string{"one\nline two", "two", "three", "four"}; !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if got := readDocs(t, dir, 3); len(got) != 3 {
+		t.Errorf("ReadDocs went on after false: %q", got)
+	}
+	for _, name := range []string{"part-000.txt", "part-001.txt", "part-002.txt"} {
+		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
+			t.Error(err)
+		}
+	}
+}
+
+// TestRawWriterKeepsParts checks that a gap in the numbering does not make a writer overwrite an
+// existing part.
+func TestRawWriterKeepsParts(t *testing.T) {
+	dir := t.TempDir()
+	writeDocs(t, dir, "first")
+	writeDocs(t, dir, "second")
+	if err := os.Remove(filepath.Join(dir, "part-000.txt")); err != nil {
+		t.Fatal(err)
+	}
+	writeDocs(t, dir, "third")
+	if got, want := readDocs(t, dir, 10), []string{"second", "third"}; !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+// TestRawSources checks that only pretraining folders are listed.
+func TestRawSources(t *testing.T) {
+	ws := Workspace{Root: t.TempDir()}
+	if got := ws.RawSources(); len(got) != 0 {
+		t.Errorf("an empty workspace has sources %q", got)
+	}
+	for _, source := range []string{"tinystories", "sft", "gocode"} {
+		writeDocs(t, ws.Raw(source), "x")
+	}
+	if got, want := ws.RawSources(), []string{"gocode", "tinystories"}; !slices.Equal(got, want) {
+		t.Errorf("RawSources() = %q, want %q", got, want)
+	}
+}

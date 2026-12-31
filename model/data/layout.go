@@ -1,0 +1,183 @@
+// Package data gets text onto disk and turns it into token shards the trainer can sample from.
+//
+// Workspace layout (default ./workspace):
+//
+//	raw/<source>/*.txt          documents separated by DocSeparator
+//	raw/sft/*.jsonl             chat conversations for supervised fine-tuning
+//	downloads/                  original archives (kept so re-runs don't re-download)
+//	tokenizer.json              the trained BPE tokenizer
+//	shards/<stage>/<source>.{train,val}.{bin,idx[,mask]}
+//	shards/<stage>/<source>.json metadata of the shard set (ShardMeta)
+//	runs/<run>/                 training runs (checkpoints, status.json, metrics.jsonl)
+//	models/                     exported .ngpt models the server loads
+package data
+
+import (
+	"bufio"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"notgpt/model/chatfmt"
+)
+
+// DocSeparator separates documents inside raw text files.
+const DocSeparator = "\n" + chatfmt.EndOfText + "\n"
+
+// Workspace resolves paths inside a workspace directory.
+type Workspace struct{ Root string }
+
+func (w Workspace) Raw(source string) string { return filepath.Join(w.Root, "raw", source) }
+func (w Workspace) Downloads() string        { return filepath.Join(w.Root, "downloads") }
+func (w Workspace) Tokenizer() string        { return filepath.Join(w.Root, "tokenizer.json") }
+func (w Workspace) Shards(stage string) string {
+	return filepath.Join(w.Root, "shards", stage)
+}
+func (w Workspace) Runs() string           { return filepath.Join(w.Root, "runs") }
+func (w Workspace) Run(name string) string { return filepath.Join(w.Root, "runs", name) }
+func (w Workspace) Models() string         { return filepath.Join(w.Root, "models") }
+
+// RawSources lists the pretraining sources that have raw text (every raw/ subfolder but sft).
+func (w Workspace) RawSources() []string {
+	entries, _ := os.ReadDir(filepath.Join(w.Root, "raw"))
+	var out []string
+	for _, e := range entries {
+		if e.IsDir() && e.Name() != "sft" {
+			out = append(out, e.Name())
+		}
+	}
+	return out // ReadDir sorts by name
+}
+
+// RawWriter appends documents to raw/<source>/part-NNN.txt, starting a new part every 256 MB.
+type RawWriter struct {
+	Docs  int   // documents written
+	Bytes int64 // their total size, without separators
+
+	dir  string
+	part int      // the number to try for the next part
+	f    *os.File // the current part, nil when none is open
+	w    *bufio.Writer
+	size int64 // bytes written to the current part
+}
+
+// partSize is the size after which a new part is started.
+const partSize = 256 << 20
+
+// NewRawWriter starts writing after any parts already present (so sources can be appended to).
+func NewRawWriter(dir string) (*RawWriter, error) {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return nil, err
+	}
+	parts, _ := filepath.Glob(filepath.Join(dir, "part-*.txt"))
+	return &RawWriter{dir: dir, part: len(parts)}, nil
+}
+
+// Write adds one document, without surrounding whitespace or separators. Empty ones are skipped.
+func (r *RawWriter) Write(doc string) error {
+	doc = strings.TrimSpace(strings.ReplaceAll(doc, chatfmt.EndOfText, ""))
+	if doc == "" {
+		return nil
+	}
+	if r.f == nil || r.size > partSize {
+		if err := r.rotate(); err != nil {
+			return err
+		}
+	}
+	n, err := r.w.WriteString(doc + DocSeparator)
+	r.size += int64(n)
+	if err != nil {
+		return err
+	}
+	r.Bytes += int64(len(doc))
+	r.Docs++
+	return nil
+}
+
+// rotate closes the current part and opens the next one.
+func (r *RawWriter) rotate() error {
+	if err := r.Close(); err != nil {
+		return err
+	}
+	for {
+		path := filepath.Join(r.dir, fmt.Sprintf("part-%03d.txt", r.part))
+		r.part++
+		// O_EXCL never overwrites a part: when some were deleted, the numbering has gaps and the
+		// next number can be taken.
+		f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+		if errors.Is(err, fs.ErrExist) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		r.f, r.w, r.size = f, bufio.NewWriterSize(f, 1<<20), 0
+		return nil
+	}
+}
+
+// Close flushes and closes the current part. A later Write starts a new one.
+func (r *RawWriter) Close() error {
+	if r.f == nil {
+		return nil
+	}
+	err := errors.Join(r.w.Flush(), r.f.Close())
+	r.f = nil
+	return err
+}
+
+// ReadDocs streams every document under dir (all *.txt files, sorted) to fn. Returning false stops.
+func ReadDocs(dir string, fn func(doc string) bool) error {
+	files, err := filepath.Glob(filepath.Join(dir, "*.txt"))
+	if err != nil {
+		return err
+	}
+	slices.Sort(files)
+	for _, path := range files {
+		f, err := os.Open(path)
+		if err != nil {
+			return err
+		}
+		stop, err := splitDocs(f, fn)
+		f.Close()
+		if err != nil || stop {
+			return err
+		}
+	}
+	return nil
+}
+
+// splitDocs streams the documents in r to fn. stop reports whether fn returned false.
+func splitDocs(r io.Reader, fn func(string) bool) (stop bool, err error) {
+	sc := bufio.NewScanner(r)
+	sc.Buffer(make([]byte, 1<<20), 64<<20)
+	var doc strings.Builder
+	flush := func() bool {
+		s := strings.TrimSpace(doc.String())
+		doc.Reset()
+		if s == "" {
+			return true
+		}
+		return fn(s)
+	}
+	for sc.Scan() {
+		line := sc.Text()
+		if strings.TrimSpace(line) == chatfmt.EndOfText {
+			if !flush() {
+				return true, nil
+			}
+			continue
+		}
+		doc.WriteString(line)
+		doc.WriteByte('\n')
+	}
+	if err := sc.Err(); err != nil {
+		return false, err
+	}
+	return !flush(), nil
+}
