@@ -47,4 +47,11 @@ func TestSampleText(t *testing.T) {
 	if want := []string{"a:1234", "a:5678", "b:xy"}; err != nil || !slices.Equal(got, want) {
 		t.Errorf("got %q, %v, want %q", got, err, want)
 	}
+	got = nil
+	err = SampleText(ws, []string{"a", "b"}, 0, func(source, text string) {
+		got = append(got, source+":"+text)
+	})
+	if err != nil || len(got) != 0 {
+		t.Errorf("a limit of 0 gave %q, %v", got, err)
+	}
 }

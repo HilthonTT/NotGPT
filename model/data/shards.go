@@ -46,8 +46,12 @@ func ListShards(ws Workspace, stage string) ([]ShardMeta, error) {
 }
 
 // SampleText passes documents from each raw source to fn, for tokenizer training. It moves on to
-// the next source after the document that reaches maxBytesPer bytes.
+// the next source after the document that reaches maxBytesPer bytes. A limit of 0 or less samples
+// nothing, as in SampleSFT.
 func SampleText(ws Workspace, sources []string, maxBytesPer int64, fn func(source, text string)) error {
+	if maxBytesPer <= 0 {
+		return nil
+	}
 	for _, s := range sources {
 		var got int64
 		err := ReadDocs(ws.Raw(s), func(doc string) bool {
