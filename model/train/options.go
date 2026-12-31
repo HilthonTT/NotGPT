@@ -1,6 +1,9 @@
 package train
 
-import "math"
+import (
+	"cmp"
+	"math"
+)
 
 // Options configure a training run. They are saved to runs/<run>/options.json so --resume can
 // reuse them. Steps count optimizer steps, starting from 0.
@@ -39,56 +42,27 @@ type Options struct {
 // Defaults fills every option left at its zero value with the default. Stage and Steps are
 // filled first because the defaults of LR and WarmupSteps depend on them.
 func (o *Options) Defaults() {
-	if o.Stage == "" {
-		o.Stage = "pretrain"
-	}
-	if o.Preset == "" {
-		o.Preset = "micro"
-	}
-	if o.BatchSize == 0 {
-		o.BatchSize = 8
-	}
-	if o.AccumSteps == 0 {
-		o.AccumSteps = 4
-	}
-	if o.Steps == 0 {
-		o.Steps = 5000
-	}
-	if o.LR == 0 {
-		o.LR = 6e-4
+	o.Stage = cmp.Or(o.Stage, "pretrain")
+	o.Preset = cmp.Or(o.Preset, "micro")
+	o.BatchSize = cmp.Or(o.BatchSize, 8)
+	o.AccumSteps = cmp.Or(o.AccumSteps, 4)
+	o.Steps = cmp.Or(o.Steps, 5000)
+	defaultLR := float32(6e-4)
+	if o.Stage == "sft" {
 		// Fine-tuning starts from trained weights, so it takes smaller steps.
-		if o.Stage == "sft" {
-			o.LR = 2e-4
-		}
+		defaultLR = 2e-4
 	}
-	if o.MinLRFraction == 0 {
-		o.MinLRFraction = 0.1
-	}
-	if o.WarmupSteps == 0 {
-		// About a tenth of a short run, at most 200 steps; never 0, which LRAt divides by.
-		o.WarmupSteps = min(200, o.Steps/10+1)
-	}
-	if o.WeightDecay == 0 {
-		o.WeightDecay = 0.1
-	}
-	if o.GradClip == 0 {
-		o.GradClip = 1
-	}
-	if o.EvalEvery == 0 {
-		o.EvalEvery = 250
-	}
-	if o.EvalBatches == 0 {
-		o.EvalBatches = 20
-	}
-	if o.SaveEvery == 0 {
-		o.SaveEvery = 250
-	}
-	if o.SampleEvery == 0 {
-		o.SampleEvery = 500
-	}
-	if o.Seed == 0 {
-		o.Seed = 1337
-	}
+	o.LR = cmp.Or(o.LR, defaultLR)
+	o.MinLRFraction = cmp.Or(o.MinLRFraction, 0.1)
+	// About a tenth of a short run, at most 200 steps; never 0, which LRAt divides by.
+	o.WarmupSteps = cmp.Or(o.WarmupSteps, min(200, o.Steps/10+1))
+	o.WeightDecay = cmp.Or(o.WeightDecay, 0.1)
+	o.GradClip = cmp.Or(o.GradClip, 1)
+	o.EvalEvery = cmp.Or(o.EvalEvery, 250)
+	o.EvalBatches = cmp.Or(o.EvalBatches, 20)
+	o.SaveEvery = cmp.Or(o.SaveEvery, 250)
+	o.SampleEvery = cmp.Or(o.SampleEvery, 500)
+	o.Seed = cmp.Or(o.Seed, 1337)
 }
 
 // LRAt returns the learning rate for step: a linear warmup from LR/WarmupSteps to LR over the
