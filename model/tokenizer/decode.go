@@ -32,21 +32,32 @@ func (t *Tokenizer) NewStreamDecoder() *StreamDecoder { return &StreamDecoder{to
 // Push adds a token and returns the text that is now complete, which may be empty.
 func (d *StreamDecoder) Push(id int32) string {
 	d.pending = append(d.pending, d.tok.TokenBytes(id)...)
-	// Stop before a character that is not complete yet. An invalid byte counts as complete:
-	// FullRune reports it as a one-byte character, which becomes U+FFFD.
-	complete := 0
-	for complete < len(d.pending) && utf8.FullRune(d.pending[complete:]) {
-		_, size := utf8.DecodeRune(d.pending[complete:])
-		complete += size
-	}
+	complete := completeLen(d.pending)
 	text := strings.ToValidUTF8(string(d.pending[:complete]), replacement)
 	// Move the held-back bytes to the front, so the buffer does not keep growing.
 	d.pending = d.pending[:copy(d.pending, d.pending[complete:])]
 	return text
 }
 
-// Flush returns the bytes still held back, with any incomplete character as U+FFFD, and
-// leaves the decoder empty. Call it when the stream ends.
+// completeLen returns how many bytes at the start of b can be decoded now: everything up to the
+// end of the last valid character. The bytes after it are held back, either because they start
+// a character that is not complete yet or because they are invalid. Invalid bytes wait for the
+// next valid character so that a run of them becomes a single U+FFFD, as it does in Decode, even
+// when it spans several tokens.
+func completeLen(b []byte) int {
+	complete := 0
+	for i := 0; i < len(b) && utf8.FullRune(b[i:]); {
+		r, size := utf8.DecodeRune(b[i:])
+		i += size
+		if r != utf8.RuneError || size > 1 {
+			complete = i
+		}
+	}
+	return complete
+}
+
+// Flush returns the bytes still held back, with an incomplete character or invalid bytes as
+// U+FFFD, and leaves the decoder empty. Call it when the stream ends.
 func (d *StreamDecoder) Flush() string {
 	text := strings.ToValidUTF8(string(d.pending), replacement)
 	d.Reset()
