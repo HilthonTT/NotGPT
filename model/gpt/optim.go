@@ -15,12 +15,14 @@ func (m *Model) ClipGradNorm(maxNorm float32) float32 {
 		return 0
 	}
 
-	norm := float32(math.Sqrt(tensor.SumSquares(m.gradMem)))
-	if maxNorm > 0 && norm > maxNorm {
+	// The norm stays in float64 until the end: finite float32 gradients can have a norm too
+	// large for a float32, and dividing by that infinite norm would zero every gradient.
+	norm := math.Sqrt(tensor.SumSquares(m.gradMem))
+	if maxNorm > 0 && norm > float64(maxNorm) {
 		// The small constant keeps rounding from leaving the norm just above maxNorm.
-		tensor.Scale(m.gradMem, maxNorm/(norm+1e-6))
+		tensor.Scale(m.gradMem, float32(float64(maxNorm)/(norm+1e-6)))
 	}
-	return norm
+	return float32(norm)
 }
 
 // AdamWConfig holds the optimizer hyperparameters.
