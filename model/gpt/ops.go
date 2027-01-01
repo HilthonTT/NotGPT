@@ -37,36 +37,37 @@ func softmaxCrossEntropy(probs, losses, logits []float32, targets []int32, numRo
 	tensor.For(numRows, 4, func(lo, hi int) {
 		for i := lo; i < hi; i++ {
 			rowLogits := logits[i*vocabSize : (i+1)*vocabSize]
-			rowProbs := probs[i*vocabSize : (i+1)*vocabSize]
-			// Subtracting the max logit keeps exp from overflowing.
-			maxLogit := rowLogits[0]
-			for _, logit := range rowLogits {
-				maxLogit = max(maxLogit, logit)
-			}
-			// Sum in float64 to limit rounding error over a large vocabulary.
-			var sumExp float64
-			for j, logit := range rowLogits {
-				e := math.Exp(float64(logit - maxLogit))
-				rowProbs[j] = float32(e)
-				sumExp += e
-			}
-			invSum := float32(1 / sumExp)
-			for j := range rowProbs {
-				rowProbs[j] *= invSum
-			}
-
+			logSumExp := softmaxRow(probs[i*vocabSize:(i+1)*vocabSize], rowLogits)
 			// No target for this row, so it adds nothing to the loss.
 			if targets == nil || targets[i] < 0 {
 				losses[i] = 0
 				continue
 			}
-			// -log(softmax) = log(sumExp) - (logit - maxLogit). Working from the logits rather
-			// than the float32 probability keeps the loss exact when that probability
-			// underflows to zero.
-			target := targets[i]
-			losses[i] = float32(math.Log(sumExp) - float64(rowLogits[target]-maxLogit))
+			// -log(softmax) = logSumExp - logit. Working from the logits rather than the float32
+			// probability keeps the loss exact when that probability underflows to zero.
+			losses[i] = float32(logSumExp - float64(rowLogits[targets[i]]))
 		}
 	})
+}
+
+// softmaxRow writes softmax(logits) to probs and returns log(Σ exp(logit)), from which
+// softmaxCrossEntropy gets the loss. It is softmaxInPlace with a float64 sum, since a row of
+// logits spans the whole vocabulary.
+func softmaxRow(probs, logits []float32) (logSumExp float64) {
+	// Subtracting the max logit keeps exp from overflowing.
+	maxLogit := slices.Max(logits)
+	// Sum in float64 to limit rounding error over a large vocabulary.
+	var sumExp float64
+	for j, logit := range logits {
+		e := math.Exp(float64(logit - maxLogit))
+		probs[j] = float32(e)
+		sumExp += e
+	}
+	invSum := float32(1 / sumExp)
+	for j := range probs {
+		probs[j] *= invSum
+	}
+	return float64(maxLogit) + math.Log(sumExp)
 }
 
 // softmaxCrossEntropyBackward adds the gradient of dLoss · Σ losses with respect to the logits
