@@ -25,18 +25,38 @@ type tokenizerJSON struct {
 	Special []string   `json:"special"`
 }
 
-// MarshalJSON encodes the merges and special tokens.
+// MarshalJSON encodes the merges and special tokens. Empty lists are written as [] whether they
+// are nil or not, so that Hash depends only on the vocabulary.
 func (t *Tokenizer) MarshalJSON() ([]byte, error) {
-	return json.Marshal(tokenizerJSON{t.merges, t.special})
+	merges, special := t.merges, t.special
+	if merges == nil {
+		merges = [][2]int32{}
+	}
+	if special == nil {
+		special = []string{}
+	}
+	return json.Marshal(tokenizerJSON{merges, special})
 }
 
 // FromJSON decodes a tokenizer written by MarshalJSON.
 func FromJSON(data []byte) (*Tokenizer, error) {
-	var raw tokenizerJSON
+	// Merges are decoded as plain slices first: decoding into [2]int32 would silently pad a
+	// short merge with zeros and drop the extra tokens of a long one.
+	var raw struct {
+		Merges  [][]int32 `json:"merges"`
+		Special []string  `json:"special"`
+	}
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return nil, err
 	}
-	return New(raw.Merges, raw.Special)
+	merges := make([][2]int32, len(raw.Merges))
+	for i, pair := range raw.Merges {
+		if len(pair) != 2 {
+			return nil, fmt.Errorf("merge %d has %d tokens, want 2", i, len(pair))
+		}
+		merges[i] = [2]int32(pair)
+	}
+	return New(merges, raw.Special)
 }
 
 // Load reads a tokenizer file written by Save.
