@@ -20,9 +20,15 @@ import (
 //	weights float32 * NumParams
 //
 // The header embeds the tokenizer, so one .ngpt file is all the server needs to run a model.
+// Optimizer state lives next to it in a ".opt" file:
+//
+//	magic   [8]byte  "NGPTOPT1"
+//	step    uint64
+//	m, v    float32 * NumParams each, AdamW's first and second moments
 
 const (
 	ckptMagic     = "NGPT0001"
+	optMagic      = "NGPTOPT1"
 	maxHeaderSize = 64 << 20
 )
 
@@ -107,6 +113,68 @@ func Load(path string) (*Model, CheckpointHeader, error) {
 	m := &Model{Config: h.Config, Step: h.Step, weights: weights}
 	m.Params = viewParams(weights, h.Config)
 	return m, h, nil
+}
+
+// SaveOptimizer writes the AdamW state to path atomically. Before the first AdamW step there is
+// none: it removes any file at path instead, so an older run's state is not loaded later.
+func (m *Model) SaveOptimizer(path string) error {
+	if m.firstMoment == nil {
+		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		return nil
+	}
+	return atomicWrite(path, func(w io.Writer) error {
+		if _, err := io.WriteString(w, optMagic); err != nil {
+			return err
+		}
+		if err := binary.Write(w, binary.LittleEndian, uint64(m.Step)); err != nil {
+			return err
+		}
+		if err := writeFloats(w, m.firstMoment); err != nil {
+			return err
+		}
+		return writeFloats(w, m.secondMoment)
+	})
+}
+
+// LoadOptimizer restores AdamW state written by SaveOptimizer. The state must be for a model of
+// this size and from the model's current step, as Save and SaveOptimizer write them together. On
+// any error the model is left as it was.
+func (m *Model) LoadOptimizer(path string) error {
+	f, size, err := openSized(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	n := len(m.weights)
+	if want := int64(len(optMagic)) + 8 + 8*int64(n); size != want {
+		return fmt.Errorf("%s: %d bytes, want %d for %d parameters", path, size, want, n)
+	}
+	r := bufio.NewReaderSize(f, 1<<20)
+	magic := make([]byte, len(optMagic))
+	if _, err := io.ReadFull(r, magic); err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	if string(magic) != optMagic {
+		return fmt.Errorf("%s: not an optimizer state file", path)
+	}
+	var step uint64
+	if err := binary.Read(r, binary.LittleEndian, &step); err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	if step != uint64(m.Step) {
+		return fmt.Errorf("%s: optimizer state is from step %d, the model from step %d", path, step, m.Step)
+	}
+	first, second := make([]float32, n), make([]float32, n)
+	if err := readFloats(r, first); err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	if err := readFloats(r, second); err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	m.firstMoment, m.secondMoment = first, second
+	return nil
 }
 
 // readHeader reads the magic, length and JSON header, and returns how many bytes they took.

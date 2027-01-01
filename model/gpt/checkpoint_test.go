@@ -85,6 +85,75 @@ func TestLoadRejectsBadFiles(t *testing.T) {
 	}
 }
 
+func TestOptimizerRoundTrip(t *testing.T) {
+	m := trainedModel(t, 1)
+	path := filepath.Join(t.TempDir(), "model.opt")
+	if err := m.SaveOptimizer(path); err != nil {
+		t.Fatal(err)
+	}
+	got, err := New(tinyCfg, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got.Step = m.Step
+	if err := got.LoadOptimizer(path); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(got.firstMoment, m.firstMoment) || !slices.Equal(got.secondMoment, m.secondMoment) {
+		t.Fatal("the loaded moments differ from the saved ones")
+	}
+}
+
+func TestLoadOptimizerRejectsMismatch(t *testing.T) {
+	m := trainedModel(t, 1)
+	path := filepath.Join(t.TempDir(), "model.opt")
+	if err := m.SaveOptimizer(path); err != nil {
+		t.Fatal(err)
+	}
+
+	otherStep, err := New(tinyCfg, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := otherStep.LoadOptimizer(path); err == nil {
+		t.Error("accepted state from another step")
+	}
+	if otherStep.firstMoment != nil || otherStep.Step != 0 {
+		t.Error("a rejected load changed the model")
+	}
+
+	bigger := tinyCfg
+	bigger.NumLayers++
+	otherSize, err := New(bigger, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherSize.Step = m.Step
+	if err := otherSize.LoadOptimizer(path); err == nil {
+		t.Error("accepted state for a model of another size")
+	}
+}
+
+func TestSaveOptimizerRemovesStaleState(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "model.opt")
+	if err := trainedModel(t, 1).SaveOptimizer(path); err != nil {
+		t.Fatal(err)
+	}
+	fresh, err := New(tinyCfg, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := fresh.SaveOptimizer(path); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal("a model without optimizer state left the old file in place")
+	}
+	if err := fresh.SaveOptimizer(path); err != nil {
+		t.Fatalf("with no file to remove: %v", err)
+	}
+}
+
 func TestFloatsRoundTrip(t *testing.T) {
 	want := make([]float32, 2*floatChunk+5) // more than one chunk, and a partial one
 	for i := range want {
