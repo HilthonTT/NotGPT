@@ -63,6 +63,13 @@ var Sources = []Source{
 		Fetch:       fetchTinyStories,
 	},
 	{
+		Name:        "gutenberg",
+		Description: "A curated list of public-domain books from Project Gutenberg (polite, rate-limited).",
+		License:     "Public domain (US)",
+		Approx:      "~40 MB",
+		Fetch:       fetchGutenberg,
+	},
+	{
 		Name:        "local",
 		Description: "Any folders you point at with --dir (notes, docs, your own code), added to what is there.",
 		License:     "yours",
