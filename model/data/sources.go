@@ -56,6 +56,13 @@ var Sources = []Source{
 		Fetch:       fetchGoCode,
 	},
 	{
+		Name:        "tinystories",
+		Description: "TinyStories v2: short simple-English stories designed for training tiny language models.",
+		License:     "CDLA-Sharing-1.0",
+		Approx:      "2.2 GB download",
+		Fetch:       fetchTinyStories,
+	},
+	{
 		Name:        "local",
 		Description: "Any folders you point at with --dir (notes, docs, your own code), added to what is there.",
 		License:     "yours",
