@@ -70,6 +70,13 @@ var Sources = []Source{
 		Fetch:       fetchGutenberg,
 	},
 	{
+		Name:        "simplewiki",
+		Description: "Simple English Wikipedia, parsed from the official XML dump with crude wikitext cleanup.",
+		License:     "CC BY-SA 4.0",
+		Approx:      "~330 MB download, ~200 MB text",
+		Fetch:       fetchSimpleWiki,
+	},
+	{
 		Name:        "local",
 		Description: "Any folders you point at with --dir (notes, docs, your own code), added to what is there.",
 		License:     "yours",
