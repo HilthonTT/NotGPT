@@ -55,6 +55,7 @@ func TestSampleFilters(t *testing.T) {
 		"ruled out":       {Sampler{Temperature: 1}, []float32{negInf, 1, nan, 1}, []int32{1, 3}},
 		"greedy with NaN": {Sampler{}, []float32{nan, 1, 2, 0}, []int32{2}},
 		"infinite logit":  {Sampler{Temperature: 1}, []float32{0, float32(math.Inf(1)), 0, 0}, []int32{1}},
+		"infinite temp":   {Sampler{Temperature: float32(math.Inf(1))}, []float32{0, negInf, 1, 0}, []int32{0, 2, 3}},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {

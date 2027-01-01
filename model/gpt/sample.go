@@ -150,14 +150,20 @@ func (s *Sampler) topCandidates(logits []float32) []int32 {
 }
 
 // candidateWeights returns exp(logit / Temperature) for each candidate, scaled so the first
-// weight is 1. Candidates are sorted, so it stops at the first weight of 0: tokens that are
-// ruled out never get a weight.
+// weight is 1. Candidates are sorted, so it stops at the first ruled-out token or weight of 0:
+// tokens that are ruled out never get a weight.
 func (s *Sampler) candidateWeights(logits []float32, candidates []int32) []float64 {
 	s.weights = s.weights[:0]
 	// Subtracting the max logit keeps exp from overflowing.
 	maxLogit := float64(logits[candidates[0]])
 	for _, id := range candidates {
-		weight := math.Exp((float64(logits[id]) - maxLogit) / float64(s.Temperature))
+		logit := float64(logits[id])
+		// A -Inf logit is checked directly because with an infinite Temperature its weight
+		// would be NaN (-Inf / Inf), not 0.
+		if math.IsInf(logit, -1) {
+			break
+		}
+		weight := math.Exp((logit - maxLogit) / float64(s.Temperature))
 		if weight == 0 {
 			break
 		}
