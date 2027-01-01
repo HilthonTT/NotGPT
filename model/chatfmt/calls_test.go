@@ -12,6 +12,7 @@ func TestCallJSON(t *testing.T) {
 		`{"path": "a.go", "content": "x < y"}`:    `{"content":"x < y","path":"a.go"}`,
 		`{"b": {"z": 1, "y": [2, 3]}, "a": true}`: `{"a":true,"b":{"y":[2,3],"z":1}}`,
 		`{"id": 12345678901234567890}`:            `{"id":12345678901234567890}`,
+		`{"text": "stop <|end|>"}`:                `{"text":"stop \u003c|end|>"}`,
 		``:                                        `{}`,
 		`null`:                                    `{}`,
 		`[1, 2]`:                                  `{}`,
@@ -61,6 +62,25 @@ func TestFormatAssistant(t *testing.T) {
 	content, parsed := ParseAssistant(FormatAssistant("Here you go.", calls))
 	if content != "Here you go." || !slices.EqualFunc(parsed, calls, equalCalls) {
 		t.Errorf("round trip gave %q %+v", content, parsed)
+	}
+}
+
+// TestFormatAssistantSpecialText checks that special-token text inside a call's arguments does
+// not split the call when it is parsed back.
+func TestFormatAssistantSpecialText(t *testing.T) {
+	const fileText = "a " + ToolCall + " b " + End
+	args, err := json.Marshal(map[string]string{"content": fileText})
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := FormatAssistant("Here.", []Call{{Name: "write_file", Arguments: args}})
+	content, parsed := ParseAssistant(text)
+	if content != "Here." || len(parsed) != 1 || parsed[0].Name != "write_file" {
+		t.Fatalf("parsing %q gave %q %+v", text, content, parsed)
+	}
+	var got map[string]string
+	if err := json.Unmarshal(parsed[0].Arguments, &got); err != nil || got["content"] != fileText {
+		t.Errorf("arguments came back as %s (%v)", parsed[0].Arguments, err)
 	}
 }
 

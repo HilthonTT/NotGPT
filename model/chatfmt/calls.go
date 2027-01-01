@@ -10,10 +10,18 @@ import (
 
 // CallJSON renders a tool call as the model writes it after <|tool_call|>: compact JSON with the
 // keys sorted, so the same call always becomes the same tokens. Arguments that are missing, null,
-// invalid or not a JSON object render as {}.
+// invalid or not a JSON object render as {}. Special-token text inside strings is escaped, so a
+// call that writes "<|tool_call|>" into a file still parses back as one call.
 func CallJSON(name string, args json.RawMessage) string {
 	nameJSON, _ := marshalNoEscape(name) // a string always marshals
-	return `{"arguments":` + string(canonicalArguments(args)) + `,"name":` + string(nameJSON) + `}`
+	return escapeSpecialTokens(`{"arguments":` + string(canonicalArguments(args)) + `,"name":` + string(nameJSON) + `}`)
+}
+
+// escapeSpecialTokens writes the "<" that starts special-token text as \u003c. In JSON a "<" can
+// only appear inside a string, so the escape keeps the value the same while ParseAssistant, which
+// splits the text at <|tool_call|>, no longer sees a marker there.
+func escapeSpecialTokens(jsonText string) string {
+	return strings.ReplaceAll(jsonText, "<|", `\u003c|`)
 }
 
 // FormatAssistant writes an assistant message's content and tool calls as the model generates
