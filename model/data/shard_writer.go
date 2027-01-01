@@ -42,8 +42,7 @@ func newShardWriter(prefix string, hasMask bool) (*shardWriter, error) {
 		err = w.writeOffset()
 	}
 	if err != nil {
-		w.close()
-		return nil, err
+		return nil, errors.Join(err, w.discard())
 	}
 	return w, nil
 }
@@ -87,10 +86,23 @@ func (w *shardWriter) close() error {
 	return errors.Join(w.bin.close(), w.idx.close(), w.mask.close())
 }
 
+// discard closes and deletes the files, for a build that failed: the loader reads every shard
+// file it finds, with or without metadata, so half-written ones must not stay behind.
+func (w *shardWriter) discard() error {
+	err := w.close()
+	for _, s := range []*shardFile{w.bin, w.idx, w.mask} {
+		if s != nil {
+			err = errors.Join(err, os.Remove(s.path))
+		}
+	}
+	return err
+}
+
 // shardFile is a buffered output file.
 type shardFile struct {
 	*bufio.Writer
-	f *os.File // nil once closed
+	f    *os.File // nil once closed
+	path string
 }
 
 func createShardFile(path string) (*shardFile, error) {
@@ -98,7 +110,7 @@ func createShardFile(path string) (*shardFile, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &shardFile{bufio.NewWriterSize(f, 1<<20), f}, nil
+	return &shardFile{bufio.NewWriterSize(f, 1<<20), f, path}, nil
 }
 
 // close does nothing for a file that was never opened or is already closed.

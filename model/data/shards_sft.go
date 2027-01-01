@@ -60,8 +60,8 @@ func yieldExamples(path string, yield func(SFTExample, error) bool) bool {
 }
 
 // BuildSFT renders raw/sft/*.jsonl conversations into shards/sft/sft.{train,val}.* with loss masks.
-func BuildSFT(ws Workspace, tok *tokenizer.Tokenizer, maxLen int, logf func(string, ...any)) (ShardMeta, error) {
-	meta := ShardMeta{Source: "sft", Stage: "sft", TokenizerHash: tok.Hash(), HasMask: true}
+func BuildSFT(ws Workspace, tok *tokenizer.Tokenizer, maxLen int, logf func(string, ...any)) (meta ShardMeta, err error) {
+	meta = ShardMeta{Source: "sft", Stage: "sft", TokenizerHash: tok.Hash(), HasMask: true}
 	enc, err := chatfmt.NewEncoder(tok)
 	if err != nil {
 		return meta, err
@@ -83,12 +83,20 @@ func BuildSFT(ws Workspace, tok *tokenizer.Tokenizer, maxLen int, logf func(stri
 	if err != nil {
 		return meta, err
 	}
-	defer train.close() // for the error returns; the success path closes it below
+	defer func() {
+		if err != nil {
+			err = errors.Join(err, train.discard())
+		}
+	}()
 	val, err := newShardWriter(prefix+".val", true)
 	if err != nil {
 		return meta, err
 	}
-	defer val.close()
+	defer func() {
+		if err != nil {
+			err = errors.Join(err, val.discard())
+		}
+	}()
 	var n, skipped int64
 	for ex, err := range sftExamples(files) {
 		if err != nil {

@@ -74,3 +74,21 @@ func TestShardWriterNoMask(t *testing.T) {
 		t.Errorf("a mask file exists: %v", err)
 	}
 }
+
+// TestShardWriterCreateFails checks that a writer that cannot create all its files leaves none
+// behind.
+func TestShardWriterCreateFails(t *testing.T) {
+	dir := t.TempDir()
+	prefix := filepath.Join(dir, "src.train")
+	if err := os.Mkdir(prefix+".mask", 0o755); err != nil { // in the way of the mask file
+		t.Fatal(err)
+	}
+	if _, err := newShardWriter(prefix, true); err == nil {
+		t.Fatal("newShardWriter succeeded")
+	}
+	for _, ext := range []string{".bin", ".idx"} {
+		if _, err := os.Stat(prefix + ext); !os.IsNotExist(err) {
+			t.Errorf("%s was left behind: %v", ext, err)
+		}
+	}
+}

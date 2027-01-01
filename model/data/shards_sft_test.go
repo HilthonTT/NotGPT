@@ -61,7 +61,8 @@ func TestBuildSFT(t *testing.T) {
 		t.Error("BuildSFT accepted a workspace without conversations")
 	}
 
-	// A failed rebuild replaces the shards, so the old metadata must not stay behind.
+	// A failed rebuild replaces the shards, so neither the old metadata nor the half-written
+	// shards may stay behind: the loader would train on them.
 	if err := os.WriteFile(filepath.Join(ws.Raw("sft"), "a.jsonl"), []byte(short+"{"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -70,6 +71,9 @@ func TestBuildSFT(t *testing.T) {
 	}
 	if listed, err := ListShards(ws, "sft"); err != nil || len(listed) != 0 {
 		t.Errorf("after a failed build, ListShards = %+v, %v", listed, err)
+	}
+	if files, _ := os.ReadDir(ws.Shards("sft")); len(files) != 0 {
+		t.Errorf("after a failed build, %v are left", files)
 	}
 }
 
