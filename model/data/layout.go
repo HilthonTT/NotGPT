@@ -66,7 +66,7 @@ type RawWriter struct {
 	size int64 // bytes written to the current part
 }
 
-// partSize is the size after which a new part is started.
+// partSize is the size no part grows past, unless a single document is bigger.
 const partSize = 256 << 20
 
 // NewRawWriter starts writing after any parts already present (so sources can be appended to).
@@ -89,7 +89,9 @@ func (r *RawWriter) Write(doc string) error {
 	if doc == "" {
 		return nil
 	}
-	if r.f == nil || r.size > partSize {
+	// Start a new part when this document would take the current one past partSize. A document
+	// bigger than that still goes in, alone in its part, since documents are never split.
+	if r.f == nil || r.size > 0 && r.size+int64(len(doc)+len(DocSeparator)) > partSize {
 		if err := r.rotate(); err != nil {
 			return err
 		}

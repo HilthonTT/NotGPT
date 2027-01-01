@@ -102,6 +102,29 @@ func TestRawWriterKeepsParts(t *testing.T) {
 	}
 }
 
+// TestRawWriterPartSize checks that a document that would take a part past partSize starts a new
+// part instead.
+func TestRawWriterPartSize(t *testing.T) {
+	dir := t.TempDir()
+	w, err := NewRawWriter(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Write("one"); err != nil {
+		t.Fatal(err)
+	}
+	w.size = partSize - int64(len("two"+DocSeparator)) + 1
+	if err := w.Write("two"); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "part-001.txt")); err != nil {
+		t.Errorf("the part grew past partSize: %v", err)
+	}
+}
+
 // TestRawSources checks that only pretraining folders are listed.
 func TestRawSources(t *testing.T) {
 	ws := Workspace{Root: t.TempDir()}
