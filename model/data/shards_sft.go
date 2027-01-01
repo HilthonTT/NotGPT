@@ -21,9 +21,8 @@ type SFTExample struct {
 }
 
 // sftFiles lists the conversation files.
-func sftFiles(ws Workspace) []string {
-	files, _ := filepath.Glob(filepath.Join(ws.Raw("sft"), "*.jsonl"))
-	return files
+func sftFiles(ws Workspace) ([]string, error) {
+	return listFiles(ws.Raw("sft"), ".jsonl")
 }
 
 // sftExamples yields every conversation in files. It stops after the first error.
@@ -67,7 +66,10 @@ func BuildSFT(ws Workspace, tok *tokenizer.Tokenizer, maxLen int, logf func(stri
 	if err != nil {
 		return meta, err
 	}
-	files := sftFiles(ws)
+	files, err := sftFiles(ws)
+	if err != nil {
+		return meta, err
+	}
 	if len(files) == 0 {
 		return meta, fmt.Errorf("no conversations in %s (run: notgpt-train data synth)", ws.Raw("sft"))
 	}
@@ -133,7 +135,11 @@ func SampleSFT(ws Workspace, maxBytes int64, fn func(text string)) error {
 	if maxBytes <= 0 {
 		return nil
 	}
-	for ex, err := range sftExamples(sftFiles(ws)) {
+	files, err := sftFiles(ws)
+	if err != nil {
+		return err
+	}
+	for ex, err := range sftExamples(files) {
 		if err != nil {
 			return err
 		}

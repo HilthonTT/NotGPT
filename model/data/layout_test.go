@@ -77,6 +77,22 @@ func TestRawRoundTrip(t *testing.T) {
 	}
 }
 
+// TestReadDocsPatternInPath checks that a folder whose name holds glob characters is read like
+// any other.
+func TestReadDocsPatternInPath(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "src[1]")
+	writeDocs(t, dir, "one")
+	if err := os.Mkdir(filepath.Join(dir, "dir.txt"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := readDocs(t, dir, 10), []string{"one"}; !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if got := readDocs(t, filepath.Join(dir, "missing"), 10); len(got) != 0 {
+		t.Errorf("a missing folder gave %q", got)
+	}
+}
+
 // TestRawWriterNestedSeparator checks that removing a separator cannot leave another one that
 // splits the document when it is read back.
 func TestRawWriterNestedSeparator(t *testing.T) {

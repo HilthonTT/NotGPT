@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"path/filepath"
 )
 
 // ShardMeta describes one built shard set (<source>.train / <source>.val).
@@ -29,7 +28,10 @@ func writeMeta(path string, m ShardMeta) error {
 
 // ListShards returns the metadata of every shard set of a stage.
 func ListShards(ws Workspace, stage string) ([]ShardMeta, error) {
-	files, _ := filepath.Glob(filepath.Join(ws.Shards(stage), "*.json"))
+	files, err := listFiles(ws.Shards(stage), ".json")
+	if err != nil {
+		return nil, err
+	}
 	var out []ShardMeta
 	for _, f := range files {
 		b, err := os.ReadFile(f)

@@ -20,7 +20,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"notgpt/model/chatfmt"
@@ -52,6 +51,26 @@ func (w Workspace) RawSources() []string {
 		}
 	}
 	return out // ReadDir sorts by name
+}
+
+// listFiles returns the files in dir whose names end in suffix, sorted by name. A missing dir has
+// none. It reads the folder rather than calling filepath.Glob, which would take glob characters in
+// dir, as in "data[1]", for a pattern and quietly find nothing.
+func listFiles(dir, suffix string) ([]string, error) {
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, e := range entries {
+		if !e.IsDir() && strings.HasSuffix(e.Name(), suffix) {
+			out = append(out, filepath.Join(dir, e.Name()))
+		}
+	}
+	return out, nil // ReadDir sorts by name
 }
 
 // RawWriter appends documents to raw/<source>/part-NNN.txt, starting a new part every 256 MB.
@@ -140,11 +159,10 @@ func (r *RawWriter) Close() error {
 
 // ReadDocs streams every document under dir (all *.txt files, sorted) to fn. Returning false stops.
 func ReadDocs(dir string, fn func(doc string) bool) error {
-	files, err := filepath.Glob(filepath.Join(dir, "*.txt"))
+	files, err := listFiles(dir, ".txt")
 	if err != nil {
 		return err
 	}
-	slices.Sort(files)
 	for _, path := range files {
 		f, err := os.Open(path)
 		if err != nil {

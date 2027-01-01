@@ -9,7 +9,7 @@ import (
 
 // TestListShards checks that written metadata is found again.
 func TestListShards(t *testing.T) {
-	ws := Workspace{Root: t.TempDir()}
+	ws := Workspace{Root: filepath.Join(t.TempDir(), "ws[1]")} // glob characters must not matter
 	dir := ws.Shards("pretrain")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)

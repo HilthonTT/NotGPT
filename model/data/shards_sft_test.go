@@ -15,7 +15,7 @@ import (
 // writeSFT writes a conversation file and returns its workspace.
 func writeSFT(t *testing.T, content string) Workspace {
 	t.Helper()
-	ws := Workspace{Root: t.TempDir()}
+	ws := Workspace{Root: filepath.Join(t.TempDir(), "ws[1]")} // glob characters must not matter
 	if err := os.MkdirAll(ws.Raw("sft"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -93,3 +93,4 @@ func TestSampleSFT(t *testing.T) {
 		t.Error("SampleSFT accepted broken JSON")
 	}
 }
+
