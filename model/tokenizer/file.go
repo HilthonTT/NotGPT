@@ -72,15 +72,16 @@ func Load(path string) (*Tokenizer, error) {
 	return t, nil
 }
 
-// Save writes the tokenizer as JSON. It writes a temporary file first and renames it, so a crash
-// never leaves a half-written file at path.
+// Save writes the tokenizer as JSON. It writes a temporary file, syncs it to disk and renames it,
+// so a crash never leaves a half-written or empty file at path.
 func (t *Tokenizer) Save(path string) error {
 	data, err := t.MarshalJSON()
 	if err != nil {
 		return err
 	}
 	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
+	if err := writeSynced(tmp, data); err != nil {
+		os.Remove(tmp) // it may have been created before the failure
 		return err
 	}
 	if err := os.Rename(tmp, path); err != nil {
@@ -88,4 +89,21 @@ func (t *Tokenizer) Save(path string) error {
 		return err
 	}
 	return nil
+}
+
+// writeSynced writes data to path and waits until it is on disk. Without the sync, a power loss
+// soon after the rename in Save can leave an empty file.
+func writeSynced(path string, data []byte) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(data)
+	if err == nil {
+		err = f.Sync()
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	return err
 }
