@@ -110,14 +110,20 @@ func BuildSFT(ws Workspace, tok *tokenizer.Tokenizer, maxLen int, logf func(stri
 			skipped++ // would be cut mid-answer; the model would learn to stop early
 			continue
 		}
+		// The first conversation of every ValEvery goes to validation, so that even a few
+		// conversations get a validation set, which training needs.
 		w := train
-		if n%ValEvery == ValEvery-1 {
+		if n%ValEvery == 0 {
 			w = val
 		}
 		if err := w.add(ids, mask); err != nil {
 			return meta, err
 		}
 		n++
+	}
+	if n == 0 {
+		// Empty shards would only fail later, in the loader, with a vaguer message.
+		return meta, fmt.Errorf("no conversations left to build from (%d longer than %d tokens)", skipped, maxLen)
 	}
 	if logf != nil && skipped > 0 {
 		logf("  skipped %d conversations longer than %d tokens", skipped, maxLen)

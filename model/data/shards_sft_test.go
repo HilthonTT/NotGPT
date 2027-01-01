@@ -39,7 +39,7 @@ func TestBuildSFT(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := ShardMeta{Source: "sft", Stage: "sft", TrainTokens: 4 * ValEvery, ValTokens: 4,
+	want := ShardMeta{Source: "sft", Stage: "sft", TrainTokens: 4 * (ValEvery - 1), ValTokens: 8,
 		Docs: ValEvery + 1, TokenizerHash: tok.Hash(), HasMask: true}
 	if got != want {
 		t.Errorf("BuildSFT = %+v, want %+v", got, want)
@@ -47,7 +47,7 @@ func TestBuildSFT(t *testing.T) {
 	if listed, err := ListShards(ws, "sft"); err != nil || !slices.Equal(listed, []ShardMeta{want}) {
 		t.Errorf("ListShards = %+v, %v", listed, err)
 	}
-	checkFile(t, filepath.Join(ws.Shards("sft"), "sft.val.idx"), []uint64{0, 4})
+	checkFile(t, filepath.Join(ws.Shards("sft"), "sft.val.idx"), []uint64{0, 4, 8})
 
 	for name, content := range map[string]string{
 		"broken JSON":  short + "{",
@@ -98,3 +98,19 @@ func TestSampleSFT(t *testing.T) {
 	}
 }
 
+// TestBuildSFTFew checks that a handful of conversations still gets a validation set, and that
+// skipping every conversation is an error rather than an empty shard set.
+func TestBuildSFTFew(t *testing.T) {
+	tok, err := tokenizer.New(nil, chatfmt.SpecialTokens())
+	if err != nil {
+		t.Fatal(err)
+	}
+	const short = `{"messages":[{"role":"user","content":"hi"}]}` + "\n"
+	got, err := BuildSFT(writeSFT(t, strings.Repeat(short, 3)), tok, 10, nil)
+	if err != nil || got.Docs != 3 || got.TrainTokens != 8 || got.ValTokens != 4 {
+		t.Errorf("BuildSFT = %+v, %v, want 2 conversations for training and 1 for validation", got, err)
+	}
+	if _, err := BuildSFT(writeSFT(t, short), tok, 3, nil); err == nil {
+		t.Error("BuildSFT accepted a build where every conversation was too long")
+	}
+}
