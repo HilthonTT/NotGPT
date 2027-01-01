@@ -135,15 +135,7 @@ func (t *Tokenizer) EncodeWithSpecial(text string) []int32 {
 	var ids []int32
 	pos := 0
 	for {
-		found := -1 // the special token that occurs first
-		for i, at := range next {
-			if at < 0 {
-				continue
-			}
-			if found < 0 || at < next[found] || at == next[found] && len(t.special[i]) > len(t.special[found]) {
-				found = i
-			}
-		}
+		found := t.firstSpecial(next)
 		if found < 0 {
 			return t.appendEncoded(ids, text[pos:])
 		}
@@ -157,6 +149,21 @@ func (t *Tokenizer) EncodeWithSpecial(text string) []int32 {
 			}
 		}
 	}
+}
+
+// firstSpecial returns the special token that occurs first according to next, preferring the
+// longer one when two start at the same place, or -1 if none occurs.
+func (t *Tokenizer) firstSpecial(next []int) int {
+	found := -1
+	for i, at := range next {
+		if at < 0 {
+			continue
+		}
+		if found < 0 || at < next[found] || at == next[found] && len(t.special[i]) > len(t.special[found]) {
+			found = i
+		}
+	}
+	return found
 }
 
 // indexFrom returns the index of the first s in text at or after from, or -1.
