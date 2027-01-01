@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -112,5 +113,23 @@ func TestRawSources(t *testing.T) {
 	}
 	if got, want := ws.RawSources(), []string{"gocode", "tinystories"}; !slices.Equal(got, want) {
 		t.Errorf("RawSources() = %q, want %q", got, want)
+	}
+}
+
+// TestSplitDocs checks line endings, separators with spaces around them, and lines longer than
+// any fixed buffer.
+func TestSplitDocs(t *testing.T) {
+	long := strings.Repeat("x", 65<<20)
+	in := "a\r\nb\r\n <|endoftext|>  \r\n\r\n<|endoftext|>\n" + long + "\n<|endoftext|>\nc"
+	var got []string
+	stop, err := splitDocs(strings.NewReader(in), func(doc string) bool {
+		got = append(got, doc)
+		return true
+	})
+	if err != nil || stop {
+		t.Fatalf("stop = %v, err = %v", stop, err)
+	}
+	if want := []string{"a\nb", long, "c"}; !slices.Equal(got, want) {
+		t.Errorf("got %d documents starting %.20q, want %d", len(got), got, len(want))
 	}
 }

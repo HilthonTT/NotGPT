@@ -159,8 +159,7 @@ func ReadDocs(dir string, fn func(doc string) bool) error {
 
 // splitDocs streams the documents in r to fn. stop reports whether fn returned false.
 func splitDocs(r io.Reader, fn func(string) bool) (stop bool, err error) {
-	sc := bufio.NewScanner(r)
-	sc.Buffer(make([]byte, 1<<20), 64<<20)
+	br := bufio.NewReaderSize(r, 1<<20)
 	var doc strings.Builder
 	flush := func() bool {
 		s := strings.TrimSpace(doc.String())
@@ -170,19 +169,24 @@ func splitDocs(r io.Reader, fn func(string) bool) (stop bool, err error) {
 		}
 		return fn(s)
 	}
-	for sc.Scan() {
-		line := sc.Text()
+	for {
+		// Unlike bufio.Scanner, ReadString has no line length limit: a document that is one huge
+		// line must not make the whole source unreadable.
+		line, err := br.ReadString('\n')
+		if err != nil && err != io.EOF {
+			return false, err
+		}
+		line = strings.TrimSuffix(strings.TrimSuffix(line, "\n"), "\r")
 		if strings.TrimSpace(line) == chatfmt.EndOfText {
 			if !flush() {
 				return true, nil
 			}
-			continue
+		} else {
+			doc.WriteString(line) // a last, empty line adds a newline that flush trims
+			doc.WriteByte('\n')
 		}
-		doc.WriteString(line)
-		doc.WriteByte('\n')
+		if err == io.EOF {
+			return !flush(), nil
+		}
 	}
-	if err := sc.Err(); err != nil {
-		return false, err
-	}
-	return !flush(), nil
 }
