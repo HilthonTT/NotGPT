@@ -11,7 +11,7 @@ import (
 // small context window.
 const maxSummaryBytes = 160
 
-// SystemPrompt renders the system message: the persona (DefaultSystem when base is empty), then
+// SystemPrompt renders the system message: the persona (DefaultSystem when base is blank), then
 // a line per tool and a line per skill:
 //
 //	You are NotGPT ...
@@ -22,11 +22,13 @@ const maxSummaryBytes = 160
 //
 // Optional parameters are marked with ?, and descriptions are cut to their first sentence.
 func SystemPrompt(base string, tools []Tool, skills []Skill) string {
+	// Trim before the check, so a base of only whitespace also gets the default persona.
+	base = strings.TrimSpace(base)
 	if base == "" {
 		base = DefaultSystem
 	}
 	var b strings.Builder
-	b.WriteString(strings.TrimSpace(base))
+	b.WriteString(base)
 	if len(tools) > 0 {
 		b.WriteString("\n# Tools")
 		for _, tool := range tools {

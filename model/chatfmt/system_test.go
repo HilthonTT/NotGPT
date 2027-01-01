@@ -24,6 +24,7 @@ func TestSystemPrompt(t *testing.T) {
 	}{
 		"persona only": {"Be brief.\n", nil, nil, "Be brief."},
 		"default":      {"", nil, nil, DefaultSystem},
+		"blank":        {" \n\t", nil, nil, DefaultSystem},
 		"tools": {"Be brief.", tools, nil, "Be brief.\n# Tools\n" +
 			"- write_file(path, content, mode?): Write a file.\n- time_now()"},
 		"skills only": {"Be brief.", nil, skills, "Be brief.\n# Skills\n- go-testing: How to write tests."},
