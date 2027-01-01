@@ -93,10 +93,10 @@ func truncateUTF8(s string, n int) string {
 // It returns nil for a schema it cannot read.
 func ParamsFromSchema(schema json.RawMessage) []Param {
 	var parsed struct {
-		Properties map[string]struct {
-			Type json.RawMessage `json:"type"`
-		} `json:"properties"`
-		Required []string `json:"required"`
+		// Each property is decoded on its own: JSON Schema also allows true or false as a
+		// property's schema, which must not make the whole schema unreadable.
+		Properties map[string]json.RawMessage `json:"properties"`
+		Required   []string                   `json:"required"`
 	}
 	if json.Unmarshal(schema, &parsed) != nil {
 		return nil
@@ -105,7 +105,7 @@ func ParamsFromSchema(schema json.RawMessage) []Param {
 	for name, prop := range parsed.Properties {
 		params = append(params, Param{
 			Name:     name,
-			Type:     schemaType(prop.Type),
+			Type:     propertyType(prop),
 			Required: slices.Contains(parsed.Required, name),
 		})
 	}
@@ -119,6 +119,18 @@ func ParamsFromSchema(schema json.RawMessage) []Param {
 		return strings.Compare(a.Name, b.Name)
 	})
 	return params
+}
+
+// propertyType returns the type of one property's schema, or "" when it has none, as for the
+// boolean schemas true and false.
+func propertyType(prop json.RawMessage) string {
+	var schema struct {
+		Type json.RawMessage `json:"type"`
+	}
+	if json.Unmarshal(prop, &schema) != nil {
+		return ""
+	}
+	return schemaType(schema.Type)
 }
 
 // schemaType reads a JSON Schema "type", which is either a string or a list such as

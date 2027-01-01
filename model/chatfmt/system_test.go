@@ -53,13 +53,14 @@ func TestSummarize(t *testing.T) {
 // TestParamsFromSchema checks the order and the types.
 func TestParamsFromSchema(t *testing.T) {
 	schema := `{"type":"object","properties":{
-		"b":{"type":"string"},"a":{"type":"number"},"c":{"type":["null","integer"]},"d":{}},
+		"b":{"type":"string"},"a":{"type":"number"},"c":{"type":["null","integer"]},"d":{},"e":true},
 		"required":["c","b"]}`
 	want := []Param{
 		{Name: "b", Type: "string", Required: true},
 		{Name: "c", Type: "integer", Required: true},
 		{Name: "a", Type: "number"},
 		{Name: "d"},
+		{Name: "e"},
 	}
 	got := ParamsFromSchema(json.RawMessage(schema))
 	if len(got) != len(want) {
